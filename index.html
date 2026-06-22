@@ -1,0 +1,585 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Custom Merch Store — API Endpoints, Step by Step</title>
+<style>
+  :root {
+    --ground: #10151c;
+    --surface: #19212b;
+    --code-bg: #0c1118;
+    --text: #e9ecf2;
+    --muted: #8a96a8;
+    --faint: #5a6678;
+    --line: rgba(255,255,255,0.09);
+    --line-strong: rgba(255,255,255,0.16);
+    --accent: #7c93ff;
+    --accent-dim: rgba(124,147,255,0.28);
+    --have: #44c998;
+    --have-dim: rgba(68,201,152,0.16);
+    --build: #f6a23c;
+    --build-dim: rgba(246,162,60,0.16);
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Monaco, "Cascadia Code", Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body.page {
+    margin: 0;
+    background-color: var(--ground);
+    background-image:
+      linear-gradient(var(--line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 64px 64px, 64px 64px;
+    background-position: -1px -1px;
+    color: var(--text); font-family: var(--sans); line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  body.page::before {
+    content: ""; position: fixed; inset: 0;
+    background: radial-gradient(120% 80% at 50% -10%, rgba(124,147,255,0.10), transparent 60%);
+    pointer-events: none; z-index: 0;
+  }
+  .wrap { position: relative; z-index: 1; max-width: 1000px; margin: 0 auto; padding: 0 24px; }
+  a { color: var(--accent); }
+
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 16px; flex-wrap: wrap; padding: 22px 0 18px; border-bottom: 1px solid var(--line);
+  }
+  .brand { font-family: var(--mono); font-size: 12px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--muted); }
+  .brand b { color: var(--text); font-weight: 600; }
+  .legend { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pill {
+    font-family: var(--mono); font-size: 11px; letter-spacing: 0.04em;
+    padding: 4px 10px; border-radius: 999px; white-space: nowrap;
+    border: 1px solid var(--line-strong); display: inline-flex; align-items: center; gap: 6px;
+  }
+  .pill::before { content: ""; width: 7px; height: 7px; border-radius: 999px; background: currentColor; }
+  .pill.have { color: var(--have); border-color: var(--have-dim); background: var(--have-dim); }
+  .pill.build { color: var(--build); border-color: var(--build-dim); background: var(--build-dim); }
+  .pill.int { color: var(--accent); border-color: var(--accent-dim); background: rgba(124,147,255,0.10); }
+  .pill.proxy { color: var(--have); border-color: var(--line-strong); background: transparent; }
+  .pill.proxy::before { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
+
+  .hero { padding: 56px 0 34px; }
+  .eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--accent); margin: 0 0 18px; }
+  .hero h1 { font-family: var(--mono); font-size: clamp(32px, 5.6vw, 56px); line-height: 1.03; letter-spacing: -0.02em; font-weight: 650; margin: 0 0 14px; max-width: 18ch; }
+  .hero h1 .glow { color: var(--build); }
+  .hero .sub { font-family: var(--mono); font-size: 15px; color: var(--muted); margin: 0 0 32px; }
+  .stats { display: flex; flex-wrap: wrap; gap: 14px; }
+  .stat { flex: 1 1 150px; min-width: 140px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); padding: 18px 18px 16px; }
+  .stat .n { font-family: var(--mono); font-size: 34px; line-height: 1; font-weight: 650; }
+  .stat .n.go { color: var(--have); }
+  .stat .n.todo { color: var(--build); }
+  .stat .l { font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+
+  .section { padding: 40px 0; border-top: 1px solid var(--line); }
+  .section > .head { margin-bottom: 26px; }
+  .section .kicker { font-family: var(--mono); font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--faint); margin: 0 0 10px; }
+  .section h2 { font-family: var(--mono); font-weight: 600; letter-spacing: -0.01em; font-size: clamp(22px, 3vw, 30px); margin: 0; max-width: 28ch; }
+  .section .note { font-family: var(--mono); font-size: 12.5px; color: var(--faint); margin: 14px 0 0; line-height: 1.7; }
+
+  .journey { display: flex; flex-direction: column; gap: 30px; }
+  .step { display: grid; grid-template-columns: 56px 1fr; gap: 22px; position: relative; }
+  .step__marker { display: flex; justify-content: center; position: relative; }
+  .step:not(:last-child) .step__marker::before { content: ""; position: absolute; left: 50%; transform: translateX(-50%); top: 50px; bottom: -34px; width: 2px; background: var(--line-strong); }
+  .step__num { width: 50px; height: 50px; border-radius: 14px; border: 1px solid var(--accent-dim); background: var(--ground); display: grid; place-items: center; position: relative; z-index: 1; font-family: var(--mono); font-size: 17px; font-weight: 600; color: var(--accent); }
+  .step__body { min-width: 0; padding-top: 4px; }
+  .step__title { font-family: var(--mono); font-size: 19px; font-weight: 600; margin: 0 0 12px; letter-spacing: -0.01em; }
+  .call { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
+  .call + .call { margin-top: 12px; }
+  .call.is-build { border-color: var(--build-dim); }
+  .call__head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 13px 16px; }
+  .call__op { font-family: var(--mono); font-size: 14px; font-weight: 600; color: var(--text); }
+  .call.is-build .call__op { color: var(--build); }
+  .call__where { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .call__spacer { flex: 1 1 0; min-width: 12px; }
+  .code { background: var(--code-bg); border-top: 1px solid var(--line); overflow-x: auto; }
+  .code pre { margin: 0; padding: 14px 16px; }
+  .code code { font-family: var(--mono); font-size: 12.5px; line-height: 1.65; white-space: pre; color: var(--text); display: block; }
+  .c-k { color: var(--accent); }
+  .c-s { color: #d9b27c; }
+  .c-n { color: #6fd0c0; }
+  .c-d { color: var(--faint); }
+  .c-r { color: var(--build); }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; margin: 0 0 22px; }
+  .flow__node { flex: 1 1 150px; min-width: 130px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 13px 14px; }
+  .flow__node .s { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  .flow__node .t { font-family: var(--mono); font-size: 13px; color: var(--text); margin-top: 6px; line-height: 1.4; }
+  .flow__node.is-build { border-color: var(--build-dim); }
+  .flow__node.is-build .t { color: var(--build); }
+  .flow__arr { align-self: center; color: var(--faint); font-family: var(--mono); font-size: 16px; }
+  @media (max-width: 620px) { .flow__arr { display: none; } }
+
+  .table-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 16px; }
+  table { border-collapse: collapse; width: 100%; min-width: 620px; font-size: 13.5px; }
+  th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { font-family: var(--mono); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--faint); font-weight: 500; }
+  tbody tr:last-child td { border-bottom: none; }
+  td.svc { color: var(--text); }
+  td.ep { font-family: var(--mono); color: var(--text); white-space: nowrap; }
+  td.surf { font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .tg { font-family: var(--mono); font-size: 11px; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+  .tg.have { color: var(--have); background: var(--have-dim); }
+  .tg.build { color: var(--build); background: var(--build-dim); }
+  .tg.int { color: var(--accent); background: rgba(124,147,255,0.12); }
+  .tg.proxy { color: var(--have); background: transparent; border: 1px solid var(--have-dim); }
+  tr.up td { background: rgba(246,162,60,0.05); }
+
+  .builds { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+  .bcard { border: 1px solid var(--build-dim); border-radius: 16px; background: var(--surface); padding: 20px; }
+  .bcard .num { font-family: var(--mono); font-size: 12px; color: var(--build); letter-spacing: 0.1em; }
+  .bcard h3 { font-family: var(--mono); font-size: 15.5px; margin: 8px 0 0; }
+  .bcard .api { font-family: var(--mono); font-size: 12px; color: var(--text); background: var(--code-bg); padding: 3px 8px; border-radius: 7px; display: inline-block; margin: 10px 0 0; }
+  .bcard .meta { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .chip { font-family: var(--mono); font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--muted); }
+  .chip.opt { color: var(--faint); }
+
+  .foot { padding: 36px 0 72px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13.5px; }
+  .foot .src { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.85; }
+
+  .reveal { opacity: 0; transform: translateY(14px); transition: opacity .6s ease, transform .6s ease; }
+  .reveal.in { opacity: 1; transform: none; }
+  @media (max-width: 560px) {
+    .step { grid-template-columns: 40px 1fr; gap: 14px; }
+    .step__num { width: 38px; height: 38px; border-radius: 11px; font-size: 14px; }
+    .step:not(:last-child) .step__marker::before { top: 42px; }
+    .wrap { padding: 0 16px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; transition: none; } }
+</style>
+</head>
+<body class="page">
+<div class="wrap">
+
+  <section class="hero">
+    <h1>Custom merch shop</h1>
+    <div class="legend" style="margin:0 0 30px">
+      <span class="pill have">public API</span>
+      <span class="pill build">not public yet</span>
+    </div>
+  </section>
+
+  <!-- JOURNEY -->
+  <section class="section">
+    <div class="head">
+      <p class="kicker">the happy path</p>
+      <h2>Setup to social proof, step by step</h2>
+    </div>
+    <div class="journey">
+
+      <!-- 01 -->
+      <article class="step reveal">
+        <div class="step__marker"><div class="step__num">01</div></div>
+        <div class="step__body">
+          <h3 class="step__title">Create your store account</h3>
+          <div class="call">
+            <div class="call__head">
+              <span class="call__op">POST /accounts</span>
+              <span class="call__where">accounts.create</span>
+              <span class="call__spacer"></span>
+              <span class="pill have">public API</span>
+            </div>
+            <div class="code"><pre><code><span class="c-k">POST</span> /api/v1/accounts
+{ <span class="c-k">"email"</span>: <span class="c-s">"founder@lincolnhigh.edu"</span> }
+<span class="c-r">→</span> { <span class="c-k">"id"</span>: <span class="c-s">"biz_…"</span>, <span class="c-k">"title"</span>: <span class="c-s">"Lincoln High Merch"</span> }</code></pre></div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 02 -->
+      <article class="step reveal">
+        <div class="step__marker"><div class="step__num">02</div></div>
+        <div class="step__body">
+          <h3 class="step__title">Upload logo / reference image</h3>
+          <div class="call">
+            <div class="call__head">
+              <span class="call__op">POST /files</span>
+              <span class="call__where">files.create + PUT to S3</span>
+              <span class="call__spacer"></span>
+              <span class="pill have">public API</span>
+            </div>
+            <div class="code"><pre><code><span class="c-k">POST</span> /api/v1/files
+{ <span class="c-k">"filename"</span>: <span class="c-s">"school-logo.png"</span>, <span class="c-k">"visibility"</span>: <span class="c-s">"public"</span> }
+<span class="c-r">→</span> { <span class="c-k">"id"</span>: <span class="c-s">"file_…"</span>, <span class="c-k">"upload_url"</span>: <span class="c-s">"https://s3…"</span> }
+<span class="c-k">PUT</span> {upload_url}</code></pre></div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 03 -->
+      <article class="step reveal">
+        <div class="step__marker"><div class="step__num">03</div></div>
+        <div class="step__body">
+          <h3 class="step__title">Generate the design with AI</h3>
+          <div class="call is-build">
+            <div class="call__head">
+              <span class="call__op">POST /media_generations</span>
+              <span class="call__where">PROPOSED · generic AI media</span>
+              <span class="call__spacer"></span>
+              <span class="pill build">not public yet</span>
+            </div>
+            <div class="code"><pre><code><span class="c-k">POST</span> /media_generations
+{ <span class="c-k">"media_type"</span>: <span class="c-s">"image"</span>,
+  <span class="c-k">"prompt"</span>: <span class="c-s">"Lincoln High mascot x 90s streetwear"</span>,
+  <span class="c-k">"reference_file_ids"</span>: [<span class="c-s">"file_logo…"</span>, <span class="c-s">"file_artist…"</span>],
+  <span class="c-k">"count"</span>: <span class="c-n">4</span> }
+<span class="c-r">→</span> { <span class="c-k">"id"</span>: <span class="c-s">"gen_…"</span>, <span class="c-k">"file_ids"</span>: [<span class="c-s">"file_…"</span>] }</code></pre></div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 04 -->
+      <article class="step reveal">
+        <div class="step__marker"><div class="step__num">04</div></div>
+        <div class="step__body">
+          <h3 class="step__title">Create a product per item</h3>
+          <div class="call">
+            <div class="call__head">
+              <span class="call__op">POST /products</span>
+              <span class="call__where">products.create</span>
+              <span class="call__spacer"></span>
+              <span class="pill have">public API</span>
+            </div>
+            <div class="code"><pre><code><span class="c-k">POST</span> /api/v1/products
+{ <span class="c-k">"company_id"</span>: <span class="c-s">"biz_…"</span>, <span class="c-k">"title"</span>: <span class="c-s">"Custom School Hoodie"</span>,
+  <span class="c-k">"collect_shipping_address"</span>: <span class="c-n">true</span>,
+  <span class="c-k">"gallery_images"</span>: [{ <span class="c-k">"id"</span>: <span class="c-s">"file_…"</span> }] }
+<span class="c-r">→</span> { <span class="c-k">"id"</span>: <span class="c-s">"prod_…"</span>, <span class="c-k">"route"</span>: <span class="c-s">"lincoln-high-hoodie"</span> }
+<span class="c-d">// repeat for tees + hats</span></code></pre></div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 05 -->
+      <article class="step reveal">
+        <div class="step__marker"><div class="step__num">05</div></div>
+        <div class="step__body">
+          <h3 class="step__title">Add pricing &amp; sizes</h3>
+          <div class="call">
+            <div class="call__head">
+              <span class="call__op">POST /plans</span>
+              <span class="call__where">plans.create · one per size</span>
+              <span class="call__spacer"></span>
+              <span class="pill have">public API</span>
+            </div>
+            <div class="code"><pre><code><span class="c-k">POST</span> /api/v1/plans
+{ <span class="c-k">"product_id"</span>: <span class="c-s">"prod_…"</span>, <span class="c-k">"plan_type"</span>: <span class="c-s">"one_time"</span>,
+  <span class="c-k">"initial_price"</span>: <span class="c-n">35.0</span>, <span class="c-k">"currency"</span>: <span class="c-s">"usd"</span>,
+  <span class="c-k">"title"</span>: <span class="c-s">"Hoodie — M"</span>, <span class="c-k">"stock"</span>: <span class="c-n">25</span> }
+<span class="c-r">→</span> { <span class="c-k">"id"</span>: <span class="c-s">"plan_…"</span>, <span class="c-k">"purchase_url"</span>: <span class="c-s">"…"</span> }</code></pre></div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 06 -->
+      <article class="step reveal">
+        <div class="step__marker"><div class="step__num">06</div></div>
+        <div class="step__body">
+          <h3 class="step__title">Get a shareable checkout link</h3>
+          <div class="call">
+            <div class="call__head">
+              <span class="call__op">POST /checkout_configurations</span>
+              <span class="call__where">checkoutConfigurations.create</span>
+              <span class="call__spacer"></span>
+              <span class="pill have">public API</span>
+            </div>
+            <div class="code"><pre><code><span class="c-k">POST</span> /api/v1/checkout_configurations
+{ <span class="c-k">"plan_id"</span>: <span class="c-s">"plan_…"</span>, <span class="c-k">"metadata"</span>: { <span class="c-k">"source"</span>: <span class="c-s">"groupchat"</span> } }
+<span class="c-r">→</span> { <span class="c-k">"purchase_url"</span>: <span class="c-s">"https://whop.com/checkout/…"</span> }
+<span class="c-d">// or just share the store route: whop.com/lincoln-high-hoodie</span></code></pre></div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 07 -->
+      <article class="step reveal">
+        <div class="step__marker"><div class="step__num">07</div></div>
+        <div class="step__body">
+          <h3 class="step__title">Set up payouts &amp; get paid</h3>
+          <div class="call">
+            <div class="call__head">
+              <span class="call__op">POST /account_links</span>
+              <span class="call__where">accountLinks.create · hosted KYC</span>
+              <span class="call__spacer"></span>
+              <span class="pill have">public API</span>
+            </div>
+            <div class="code"><pre><code><span class="c-k">POST</span> /api/v1/account_links
+{ <span class="c-k">"company_id"</span>: <span class="c-s">"biz_…"</span>, <span class="c-k">"use_case"</span>: <span class="c-s">"payouts_portal"</span> }
+<span class="c-r">→</span> { <span class="c-k">"url"</span>: <span class="c-s">"…"</span> }
+<span class="c-d">// then withdrawals.create → first $1</span></code></pre></div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 08 -->
+      <article class="step reveal">
+        <div class="step__marker"><div class="step__num">08</div></div>
+        <div class="step__body">
+          <h3 class="step__title">Show &amp; collect reviews</h3>
+          <div class="call">
+            <div class="call__head">
+              <span class="call__op">GET /reviews</span>
+              <span class="call__where">reviews.list · social proof</span>
+              <span class="call__spacer"></span>
+              <span class="pill have">public API</span>
+            </div>
+            <div class="code"><pre><code><span class="c-k">GET</span> /api/v1/reviews?product_id=prod_…
+<span class="c-r">→</span> { <span class="c-k">"data"</span>: [{ <span class="c-k">"stars"</span>: <span class="c-n">5</span>,
+  <span class="c-k">"description"</span>: <span class="c-s">"Fire hoodie 🔥"</span>,
+  <span class="c-k">"user"</span>: { <span class="c-k">"username"</span>: <span class="c-s">"johndoe42"</span> } }] }</code></pre></div>
+          </div>
+          <div class="call is-build">
+            <div class="call__head">
+              <span class="call__op">POST /reviews</span>
+              <span class="call__where">PROPOSED · let buyers leave a review</span>
+              <span class="call__spacer"></span>
+              <span class="pill build">not public yet</span>
+            </div>
+            <div class="code"><pre><code><span class="c-k">POST</span> /reviews
+{ <span class="c-k">"product_id"</span>: <span class="c-s">"prod_…"</span>, <span class="c-k">"stars"</span>: <span class="c-n">5</span>,
+  <span class="c-k">"description"</span>: <span class="c-s">"Fire hoodie 🔥"</span> }
+<span class="c-d">// createReview mutation exists internally — just expose it as POST /reviews</span></code></pre></div>
+          </div>
+        </div>
+      </article>
+
+    </div>
+  </section>
+
+  <!-- FULFILLMENT ON DEMAND (DROPSHIP) -->
+  <section class="section reveal">
+    <div class="head">
+      <p class="kicker">fulfillment on demand · dropship</p>
+      <h2>Sell first, print second — never hold inventory</h2>
+      <p class="note">
+        // The seller never touches a box. A sale fires a webhook, Whop submits a print job to the
+        connected supplier (Printful / Printify / any 3PL), the supplier prints + ships, and the
+        tracking number lands back on the original payment automatically.
+      </p>
+    </div>
+
+    <div class="flow">
+      <div class="flow__node"><div class="s">01 · buyer</div><div class="t">Checkout completes → payment.succeeded</div></div>
+      <div class="flow__arr">→</div>
+      <div class="flow__node is-build"><div class="s">02 · whop</div><div class="t">Auto-creates a fulfillment order from the SKU map</div></div>
+      <div class="flow__arr">→</div>
+      <div class="flow__node"><div class="s">03 · supplier</div><div class="t">Prints the design on the blank, packs, ships</div></div>
+      <div class="flow__arr">→</div>
+      <div class="flow__node"><div class="s">04 · whop</div><div class="t">Tracking webhook → attaches a shipment to the payment</div></div>
+    </div>
+
+    <div class="journey">
+
+      <!-- F1 -->
+      <article class="step reveal">
+        <div class="step__marker"><div class="step__num">F1</div></div>
+        <div class="step__body">
+          <h3 class="step__title">Connect a print-on-demand supplier</h3>
+          <div class="call is-build">
+            <div class="call__head">
+              <span class="call__op">POST /fulfillment/suppliers</span>
+              <span class="call__where">PROPOSED · one-time connect</span>
+              <span class="call__spacer"></span>
+              <span class="pill build">not public yet</span>
+            </div>
+            <div class="code"><pre><code><span class="c-k">POST</span> /fulfillment/suppliers
+{ <span class="c-k">"company_id"</span>: <span class="c-s">"biz_…"</span>,
+  <span class="c-k">"provider"</span>: <span class="c-s">"printful"</span>, <span class="c-d">// printify · gooten · gelato · custom_3pl</span>
+  <span class="c-k">"api_key"</span>: <span class="c-s">"pf_live_…"</span> }
+<span class="c-r">→</span> { <span class="c-k">"id"</span>: <span class="c-s">"sup_…"</span>, <span class="c-k">"status"</span>: <span class="c-s">"connected"</span> }</code></pre></div>
+          </div>
+        </div>
+      </article>
+
+      <!-- F2 -->
+      <article class="step reveal">
+        <div class="step__marker"><div class="step__num">F2</div></div>
+        <div class="step__body">
+          <h3 class="step__title">Map each size/plan to a blank + print file</h3>
+          <div class="call is-build">
+            <div class="call__head">
+              <span class="call__op">POST /fulfillment/skus</span>
+              <span class="call__where">PROPOSED · plan → supplier SKU</span>
+              <span class="call__spacer"></span>
+              <span class="pill build">not public yet</span>
+            </div>
+            <div class="code"><pre><code><span class="c-k">POST</span> /fulfillment/skus
+{ <span class="c-k">"plan_id"</span>: <span class="c-s">"plan_…"</span>, <span class="c-d">// the "Hoodie — M" plan from step 05</span>
+  <span class="c-k">"supplier_product"</span>: <span class="c-s">"gildan_18500"</span>, <span class="c-k">"size"</span>: <span class="c-s">"M"</span>, <span class="c-k">"color"</span>: <span class="c-s">"black"</span>,
+  <span class="c-k">"print_files"</span>: [{ <span class="c-k">"placement"</span>: <span class="c-s">"front"</span>, <span class="c-k">"file_id"</span>: <span class="c-s">"file_…"</span> }] }
+<span class="c-r">→</span> { <span class="c-k">"id"</span>: <span class="c-s">"fsku_…"</span>, <span class="c-k">"base_cost"</span>: <span class="c-n">18.40</span> }
+<span class="c-d">// margin = plan.initial_price (35) − base_cost (18.40) − fees</span></code></pre></div>
+          </div>
+        </div>
+      </article>
+
+      <!-- F3 -->
+      <article class="step reveal">
+        <div class="step__marker"><div class="step__num">F3</div></div>
+        <div class="step__body">
+          <h3 class="step__title">Turn on auto-fulfillment</h3>
+          <div class="call is-build">
+            <div class="call__head">
+              <span class="call__op">PATCH /fulfillment/settings</span>
+              <span class="call__where">PROPOSED · hands-off mode</span>
+              <span class="call__spacer"></span>
+              <span class="pill build">not public yet</span>
+            </div>
+            <div class="code"><pre><code><span class="c-k">PATCH</span> /fulfillment/settings
+{ <span class="c-k">"company_id"</span>: <span class="c-s">"biz_…"</span>,
+  <span class="c-k">"mode"</span>: <span class="c-s">"on_demand"</span>, <span class="c-d">// print + ship only after each sale</span>
+  <span class="c-k">"auto_submit"</span>: <span class="c-n">true</span> } <span class="c-d">// fire on payment.succeeded — no manual step</span>
+<span class="c-r">→</span> { <span class="c-k">"mode"</span>: <span class="c-s">"on_demand"</span>, <span class="c-k">"auto_submit"</span>: <span class="c-n">true</span> }</code></pre></div>
+          </div>
+        </div>
+      </article>
+
+      <!-- F4 -->
+      <article class="step reveal">
+        <div class="step__marker"><div class="step__num">F4</div></div>
+        <div class="step__body">
+          <h3 class="step__title">Order fires &amp; ships itself</h3>
+          <div class="call is-build">
+            <div class="call__head">
+              <span class="call__op">POST /fulfillment_orders</span>
+              <span class="call__where">PROPOSED · auto on sale, or call manually</span>
+              <span class="call__spacer"></span>
+              <span class="pill build">not public yet</span>
+            </div>
+            <div class="code"><pre><code><span class="c-d">// auto-created on payment.succeeded — shown here as the manual call</span>
+<span class="c-k">POST</span> /fulfillment_orders
+{ <span class="c-k">"payment_id"</span>: <span class="c-s">"pay_…"</span>,
+  <span class="c-k">"line_items"</span>: [{ <span class="c-k">"sku_id"</span>: <span class="c-s">"fsku_…"</span>, <span class="c-k">"quantity"</span>: <span class="c-n">1</span> }],
+  <span class="c-k">"shipping_address"</span>: <span class="c-s">"{ from checkout }"</span> }
+<span class="c-r">→</span> { <span class="c-k">"id"</span>: <span class="c-s">"ful_…"</span>, <span class="c-k">"status"</span>: <span class="c-s">"submitted"</span> }
+<span class="c-d">// status: submitted → in_production → shipped → delivered</span></code></pre></div>
+          </div>
+          <div class="call is-build">
+            <div class="call__head">
+              <span class="call__op">webhook: fulfillment_order.shipped</span>
+              <span class="call__where">PROPOSED · tracking lands automatically</span>
+              <span class="call__spacer"></span>
+              <span class="pill build">not public yet</span>
+            </div>
+            <div class="code"><pre><code><span class="c-d">// supplier ships → Whop attaches a shipment to the original payment</span>
+{ <span class="c-k">"event"</span>: <span class="c-s">"fulfillment_order.shipped"</span>,
+  <span class="c-k">"data"</span>: { <span class="c-k">"id"</span>: <span class="c-s">"ful_…"</span>, <span class="c-k">"payment_id"</span>: <span class="c-s">"pay_…"</span>,
+    <span class="c-k">"carrier"</span>: <span class="c-s">"usps"</span>, <span class="c-k">"tracking_code"</span>: <span class="c-s">"9400…"</span> } }
+<span class="c-d">// no POST /shipments needed — fulfillment writes it for you</span></code></pre></div>
+          </div>
+        </div>
+      </article>
+
+    </div>
+  </section>
+
+  <!-- AUDIT -->
+  <section class="section reveal">
+    <div class="head">
+      <p class="kicker">endpoint audit</p>
+      <h2>Every call — what surface it uses</h2>
+      <p class="note">
+        // <b style="color:var(--have)">public API</b> = public via @whop/sdk (Stable, POST /api/v1/…) &nbsp;·&nbsp;
+        <b style="color:var(--build)">not public yet</b> = not in the public SDK / OpenAPI — internal GraphQL today, or proposed
+      </p>
+    </div>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr><th>Use</th><th>Endpoint</th><th>Notes</th><th>Status</th></tr>
+        </thead>
+        <tbody>
+          <tr class="up"><td class="svc">Create store account</td><td class="ep">POST /accounts</td><td class="surf">replaces /companies</td><td><span class="tg have">public API</span></td></tr>
+          <tr><td class="svc">Upload media</td><td class="ep">POST /files</td><td class="surf">—</td><td><span class="tg have">public API</span></td></tr>
+          <tr><td class="svc">Generate AI design</td><td class="ep">POST /media_generations</td><td class="surf">—</td><td><span class="tg build">not public yet</span></td></tr>
+          <tr><td class="svc">Product per item</td><td class="ep">POST /products</td><td class="surf">—</td><td><span class="tg have">public API</span></td></tr>
+          <tr><td class="svc">Pricing &amp; sizes</td><td class="ep">POST /plans</td><td class="surf">—</td><td><span class="tg have">public API</span></td></tr>
+          <tr><td class="svc">Shareable checkout link</td><td class="ep">POST /checkout_configurations</td><td class="surf">—</td><td><span class="tg have">public API</span></td></tr>
+          <tr><td class="svc">Payout setup (KYC)</td><td class="ep">POST /account_links</td><td class="surf">hosted onboarding</td><td><span class="tg have">public API</span></td></tr>
+          <tr><td class="svc">Withdraw funds</td><td class="ep">POST /withdrawals</td><td class="surf">—</td><td><span class="tg have">public API</span></td></tr>
+          <tr><td class="svc">Launch promo code</td><td class="ep">POST /promo_codes</td><td class="surf">—</td><td><span class="tg have">public API</span></td></tr>
+          <tr><td class="svc">Order tracking</td><td class="ep">POST /shipments</td><td class="surf">—</td><td><span class="tg have">public API</span></td></tr>
+          <tr><td class="svc">Order events</td><td class="ep">POST /webhooks</td><td class="surf">—</td><td><span class="tg have">public API</span></td></tr>
+          <tr><td class="svc">View reviews</td><td class="ep">GET /reviews</td><td class="surf">read-only</td><td><span class="tg have">public API</span></td></tr>
+          <tr><td class="svc">Leave a review</td><td class="ep">POST /reviews</td><td class="surf">createReview exists · expose</td><td><span class="tg build">not public yet</span></td></tr>
+          <tr><td class="svc">In-person Tap-to-Pay</td><td class="ep">createTapToPayPaymentIntent</td><td class="surf">internal GraphQL · iOS</td><td><span class="tg build">not public yet</span></td></tr>
+          <tr><td class="svc">In-whop shop tab</td><td class="ep">installApp</td><td class="surf">internal GraphQL · optional</td><td><span class="tg build">not public yet</span></td></tr>
+          <tr><td class="svc">Size×color variants</td><td class="ep">POST /products/{id}/variants</td><td class="surf">optional</td><td><span class="tg build">not public yet</span></td></tr>
+          <tr class="up"><td class="svc">Connect POD supplier</td><td class="ep">POST /fulfillment/suppliers</td><td class="surf">Printful · Printify · 3PL</td><td><span class="tg build">not public yet</span></td></tr>
+          <tr class="up"><td class="svc">Map plan → supplier SKU</td><td class="ep">POST /fulfillment/skus</td><td class="surf">blank + print file</td><td><span class="tg build">not public yet</span></td></tr>
+          <tr class="up"><td class="svc">Auto-fulfill on sale</td><td class="ep">PATCH /fulfillment/settings</td><td class="surf">on_demand · dropship</td><td><span class="tg build">not public yet</span></td></tr>
+          <tr class="up"><td class="svc">Print-on-demand order</td><td class="ep">POST /fulfillment_orders</td><td class="surf">auto on payment.succeeded</td><td><span class="tg build">not public yet</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- BUILD -->
+  <section class="section reveal">
+    <div class="head">
+      <p class="kicker">the build list</p>
+      <h2>Not public yet — proposed public-API primitives</h2>
+    </div>
+    <div class="builds">
+      <div class="bcard">
+        <span class="num">B1 · core</span>
+        <h3>AI media generation</h3>
+        <span class="api">POST /media_generations</span>
+        <div class="meta"><span class="chip">image-gen reuse</span><span class="chip">async</span><span class="chip">any media use case</span></div>
+      </div>
+      <div class="bcard">
+        <span class="num">B2 · core</span>
+        <h3>Fulfillment on demand</h3>
+        <span class="api">POST /fulfillment_orders</span>
+        <div class="meta"><span class="chip opt">suppliers · skus · settings</span><span class="chip opt">POD · 3PL · dropship</span><span class="chip opt">auto on sale</span></div>
+      </div>
+      <div class="bcard">
+        <span class="num">B3 · optional</span>
+        <h3>Product variants</h3>
+        <span class="api">POST /products/{id}/variants</span>
+        <div class="meta"><span class="chip opt">generic SKU model</span><span class="chip opt">size · color · tier</span></div>
+      </div>
+      <div class="bcard">
+        <span class="num">B4 · optional</span>
+        <h3>Public Tap-to-Pay</h3>
+        <span class="api">expose createTapToPay* as REST</span>
+        <div class="meta"><span class="chip opt">Stripe Terminal reuse</span><span class="chip opt">in-person</span></div>
+      </div>
+      <div class="bcard">
+        <span class="num">B5 · optional</span>
+        <h3>Leave a review</h3>
+        <span class="api">POST /reviews</span>
+        <div class="meta"><span class="chip opt">createReview exists · expose</span><span class="chip opt">GET /reviews already public</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FOOT -->
+  <footer class="foot">
+    <p class="src">
+      // public via @whop/sdk: accounts · files · products · plans · checkout_configurations · account_links · withdrawals · promo_codes · shipments · webhooks · GET /reviews<br>
+      // not in the public SDK / OpenAPI: createTapToPay* · installApp · createReview (internal GraphQL — expose) &nbsp;·&nbsp; AI media generation · fulfillment on demand · product variants (build)<br>
+      // createCompany → <b style="color:var(--have)">createAccount (POST /accounts)</b>
+    </p>
+  </footer>
+
+</div>
+
+<script>
+  (function () {
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      document.querySelectorAll(".reveal").forEach(function (el) { el.classList.add("in"); });
+      return;
+    }
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
+    }, { threshold: 0.12 });
+    document.querySelectorAll(".reveal").forEach(function (el) { io.observe(el); });
+  })();
+</script>
+
+</body>
+</html>
